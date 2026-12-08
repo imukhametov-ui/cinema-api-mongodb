@@ -4,68 +4,73 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
-import { Hall } from './entities/hall.entity';
-import { Showing } from '../showings/entities/showing.entity';
+import { Hall } from './schemas/hall.schema';
+import { Showing } from '../showings/schemas/showing.schema';
 import { CreateHallDto } from './dto/create-hall.dto';
+import { HallResponseDto } from './dto/hall-response.dto';
+import {
+  HallDetailsResponseDto,
+  HallSeatResponseDto,
+} from './dto/hall-details-response.dto';
 
 @Injectable()
 export class HallsService {
   constructor(
-    @InjectRepository(Hall)
-    private readonly hallsRepository: Repository<Hall>,
+    @InjectModel(Hall.name)
+    private readonly hallsModel: Model<Hall>,
 
-    @InjectRepository(Showing)
-    private readonly showingsRepository: Repository<Showing>,
+    @InjectModel(Showing.name)
+    private readonly showingsModel: Model<Showing>,
   ) {}
 
-  async create(dto: CreateHallDto): Promise<Hall> {
-    const exists = await this.hallsRepository.existsBy({
-      name: dto.name,
-    });
-
-    if (exists) {
-      throw new ConflictException('Hall name already exists');
-    }
-
-    const hall = this.hallsRepository.create(dto);
-
+  async create(dto: CreateHallDto): Promise<HallResponseDto> {
     try {
-      return await this.hallsRepository.save(hall);
+      const hall = await this.hallsModel.create(dto);
+
+      return HallResponseDto.fromDocument(hall);
     } catch (error) {
       if (
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === '23505'
+        error.code === 11000
       ) {
-        throw new ConflictException('Hall name already exists');
+        throw new ConflictException(
+          'Hall name already exists',
+        );
       }
 
       throw error;
     }
   }
 
-  async findAll(): Promise<Hall[]> {
-    return this.hallsRepository.find();
+  async findAll(): Promise<HallResponseDto[]> {
+    const halls = await this.hallsModel.find().exec();
+
+    return halls.map((hall) =>
+      HallResponseDto.fromDocument(hall),
+    );
   }
 
-  async findOne(id: string): Promise<Hall> {
-    const hall = await this.hallsRepository.findOneBy({ id });
+  async findOne(id: string): Promise<HallResponseDto> {
+    const hall = await this.hallsModel.findById(id).exec();
 
     if (!hall) {
       throw new NotFoundException('Hall not found');
     }
 
-    return hall;
+    return HallResponseDto.fromDocument(hall);
   }
 
-  async findOneWithSeats(id: string) {
+  async findOneWithSeats(
+    id: string,
+  ): Promise<HallDetailsResponseDto> {
     const hall = await this.findOne(id);
 
-    const seats: { row: number; seat: number }[] = [];
+    const seats: HallSeatResponseDto[] = [];
 
     for (let row = 1; row <= hall.rows; row++) {
       for (let seat = 1; seat <= hall.seatsPerRow; seat++) {
@@ -82,9 +87,9 @@ export class HallsService {
   async remove(id: string): Promise<void> {
     await this.findOne(id);
 
-    const hasShowings = await this.showingsRepository.existsBy({
-      hallId: id,
-    });
+    const hasShowings = await this.showingsModel
+      .exists({ hall: id })
+      .exec();
 
     if (hasShowings) {
       throw new ConflictException(
@@ -92,6 +97,12 @@ export class HallsService {
       );
     }
 
-    await this.hallsRepository.delete(id);
+    const result = await this.hallsModel
+      .deleteOne({ _id: id })
+      .exec();
+
+    if (result.deletedCount === 0) {
+      throw new NotFoundException('Hall not found');
+    }
   }
 }

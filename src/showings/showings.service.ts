@@ -1,46 +1,55 @@
 
-
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { isUUID } from 'class-validator';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
 
 import { FilmsService } from '../films/films.service';
 import { HallsService } from '../halls/halls.service';
+
+import { Showing } from './schemas/showing.schema';
 import { CreateShowingDto } from './dto/create-showing.dto';
-import { Showing } from './entities/showing.entity';
+import { ShowingResponseDto } from './dto/showing-response.dto';
+import { ShowingDetailsResponseDto } from './dto/showing-details-response.dto';
+import { PaginatedShowingsDto } from './dto/paginated-showings.dto';
+import { ShowingSeatResponseDto } from './dto/showing-seat-response.dto';
+
+type PopulatedFilm = {
+  _id: Types.ObjectId;
+  title: string;
+};
+
+type PopulatedHall = {
+  _id: Types.ObjectId;
+  name: string;
+};
+
+type PopulatedShowing = {
+  _id: Types.ObjectId;
+  film: PopulatedFilm | null;
+  hall: PopulatedHall | null;
+  startsAt: Date;
+  price: number;
+};
 
 @Injectable()
 export class ShowingsService {
   constructor(
-    @InjectRepository(Showing)
-    private readonly showingsRepository: Repository<Showing>,
+    @InjectModel(Showing.name)
+    private readonly showingsModel: Model<Showing>,
+
     private readonly filmsService: FilmsService,
     private readonly hallsService: HallsService,
   ) {}
 
-  async create(dto: CreateShowingDto): Promise<Showing> {
-    try {
-      await this.filmsService.findOne(dto.filmId);
-    } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw new BadRequestException('Film does not exist');
-      }
-      throw error;
-    }
-
-    try {
-      await this.hallsService.findOne(dto.hallId);
-    } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw new BadRequestException('Hall does not exist');
-      }
-      throw error;
-    }
+  async create(
+    dto: CreateShowingDto,
+  ): Promise<ShowingResponseDto> {
+    this.validateObjectId(dto.filmId, 'filmId');
+    this.validateObjectId(dto.hallId, 'hallId');
 
     const startsAt = new Date(dto.startsAt);
 
@@ -59,14 +68,52 @@ export class ShowingsService {
       );
     }
 
-    const showing = this.showingsRepository.create({
-      filmId: dto.filmId,
-      hallId: dto.hallId,
+    try {
+      await this.filmsService.findOne(dto.filmId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new BadRequestException('Film does not exist');
+      }
+
+      throw error;
+    }
+
+    const hall = await this.hallsService
+      .findOne(dto.hallId)
+      .catch((error) => {
+        if (error instanceof NotFoundException) {
+          throw new BadRequestException('Hall does not exist');
+        }
+
+        throw error;
+      });
+
+    const seats: {
+      row: number;
+      seat: number;
+      bookingId: Types.ObjectId | null;
+    }[] = [];
+
+    for (let row = 1; row <= hall.rows; row++) {
+      for (let seat = 1; seat <= hall.seatsPerRow; seat++) {
+        seats.push({
+          row,
+          seat,
+          bookingId: null,
+        });
+      }
+    }
+
+    const showing = await this.showingsModel.create({
+      film: new Types.ObjectId(dto.filmId),
+      hall: new Types.ObjectId(dto.hallId),
       startsAt,
       price: dto.price,
+      seats,
+      bookings: [],
     });
 
-    return this.showingsRepository.save(showing);
+    return ShowingResponseDto.fromDocument(showing);
   }
 
   async findAll(
@@ -75,126 +122,166 @@ export class ShowingsService {
     page?: string,
     limit?: string,
     sort?: string,
-  ) {
-    if (filmId !== undefined && !isUUID(filmId)) {
-      throw new BadRequestException('Invalid filmId');
-    }
+  ): Promise<PaginatedShowingsDto> {
+    const filter: {
+      film?: Types.ObjectId;
+      startsAt?: {
+        $gte: Date;
+        $lt: Date;
+      };
+    } = {};
 
-    if (filmId) {
-      try {
-        await this.filmsService.findOne(filmId);
-      } catch (error) {
-        if (error instanceof NotFoundException) {
-          throw new BadRequestException('Film does not exist');
-        }
-        throw error;
-      }
+    if (filmId !== undefined) {
+      this.validateObjectId(filmId, 'filmId');
+
+      filter.film = new Types.ObjectId(filmId);
     }
 
     if (date !== undefined) {
       const validFormat = /^\d{4}-\d{2}-\d{2}$/.test(date);
-      const parsedDate = new Date(`${date}T00:00:00.000Z`);
+      const start = new Date(`${date}T00:00:00.000Z`);
 
       if (
         !validFormat ||
-        Number.isNaN(parsedDate.getTime()) ||
-        parsedDate.toISOString().slice(0, 10) !== date
+        Number.isNaN(start.getTime()) ||
+        start.toISOString().slice(0, 10) !== date
       ) {
-        throw new BadRequestException('Invalid date format');
+        throw new BadRequestException(
+          'Invalid date. Expected YYYY-MM-DD',
+        );
       }
+
+      const end = new Date(
+        start.getTime() + 24 * 60 * 60 * 1000,
+      );
+
+      filter.startsAt = {
+        $gte: start,
+        $lt: end,
+      };
     }
 
-    const parsePositiveInteger = (
-      value: string | undefined,
-      defaultValue: number,
-      name: string,
-      max?: number,
-    ): number => {
-      if (value === undefined) return defaultValue;
+    const currentPage = this.parsePositiveInteger(
+      page,
+      1,
+      'page',
+    );
 
-      if (!/^[1-9]\d*$/.test(value)) {
-        throw new BadRequestException(`Invalid ${name}`);
-      }
+    const currentLimit = this.parsePositiveInteger(
+      limit,
+      20,
+      'limit',
+      100,
+    );
 
-      const parsed = Number(value);
-
-      if (!Number.isSafeInteger(parsed) || (max && parsed > max)) {
-        throw new BadRequestException(`Invalid ${name}`);
-      }
-
-      return parsed;
-    };
-
-    const currentPage = parsePositiveInteger(page, 1, 'page');
-    const currentLimit = parsePositiveInteger(limit, 20, 'limit', 100);
-
-    if (sort !== undefined && sort !== 'asc' && sort !== 'desc') {
+    if (
+      sort !== undefined &&
+      sort !== 'asc' &&
+      sort !== 'desc'
+    ) {
       throw new BadRequestException('Invalid sort');
     }
 
-    const direction: 'ASC' | 'DESC' =
-      sort === 'desc' ? 'DESC' : 'ASC';
+    const direction: 1 | -1 = sort === 'desc' ? -1 : 1;
 
-    const query = this.showingsRepository
-      .createQueryBuilder('showing')
-      .innerJoinAndSelect('showing.film', 'film')
-      .innerJoinAndSelect('showing.hall', 'hall');
+    const skip = (currentPage - 1) * currentLimit;
 
-    if (filmId) {
-      query.andWhere('showing.filmId = :filmId', { filmId });
+    if (!Number.isSafeInteger(skip)) {
+      throw new BadRequestException('Invalid page');
     }
 
-    if (date) {
-      const start = new Date(`${date}T00:00:00.000Z`);
-      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+    const [showings, total] = await Promise.all([
+      this.showingsModel
+        .find(filter)
+        .select('-seats -bookings')
+        .populate<{
+          film: PopulatedFilm | null;
+          hall: PopulatedHall | null;
+        }>([
+          { path: 'film', select: 'title' },
+          { path: 'hall', select: 'name' },
+        ])
+        .sort({
+          startsAt: direction,
+          _id: direction,
+        })
+        .skip(skip)
+        .limit(currentLimit)
+        .exec(),
 
-      query.andWhere(
-        'showing.startsAt >= :start AND showing.startsAt < :end',
-        { start, end },
-      );
-    }
-
-    const [showings, total] = await query
-      .orderBy('showing.startsAt', direction)
-      .addOrderBy('showing.id', direction)
-      .skip((currentPage - 1) * currentLimit)
-      .take(currentLimit)
-      .getManyAndCount();
+      this.showingsModel
+        .countDocuments(filter)
+        .exec(),
+    ]);
 
     return {
-      items: showings.map((showing) => ({
-        id: showing.id,
-        filmId: showing.filmId,
-        hallId: showing.hallId,
-        startsAt: showing.startsAt.toISOString(),
-        price: showing.price,
-        filmTitle: showing.film.title,
-        hallName: showing.hall.name,
-      })),
+      items: showings.map((showing) =>
+        this.toDetailsResponse(showing),
+      ),
       total,
       page: currentPage,
       limit: currentLimit,
     };
   }
 
-  async findOne(id: string) {
-    if (!isUUID(id)) {
-      throw new NotFoundException('Showing not found');
-    }
+  async findOne(
+    id: string,
+  ): Promise<ShowingDetailsResponseDto> {
+    this.validateObjectId(id, 'id');
 
-    const showing = await this.showingsRepository.findOne({
-      where: { id },
-      relations: { film: true, hall: true },
-    });
+    const showing = await this.showingsModel
+      .findById(id)
+      .select('-seats -bookings')
+      .populate<{
+        film: PopulatedFilm | null;
+        hall: PopulatedHall | null;
+      }>([
+        { path: 'film', select: 'title' },
+        { path: 'hall', select: 'name' },
+      ])
+      .exec();
 
     if (!showing) {
       throw new NotFoundException('Showing not found');
     }
 
+    return this.toDetailsResponse(showing);
+  }
+
+  async getSeats(
+    id: string,
+  ): Promise<ShowingSeatResponseDto[]> {
+    this.validateObjectId(id, 'id');
+
+    const showing = await this.showingsModel
+      .findById(id)
+      .select('seats')
+      .exec();
+
+    if (!showing) {
+      throw new NotFoundException('Showing not found');
+    }
+
+    return showing.seats.map((seat) => ({
+      row: seat.row,
+      seat: seat.seat,
+      isBooked: seat.bookingId != null,
+    }));
+  }
+
+  private toDetailsResponse(
+    showing: PopulatedShowing,
+  ): ShowingDetailsResponseDto {
+    if (!showing.film || !showing.hall) {
+      throw new NotFoundException(
+        'Showing references a missing film or hall',
+      );
+    }
+
     return {
-      id: showing.id,
-      filmId: showing.filmId,
-      hallId: showing.hallId,
+      id: showing._id.toString(),
+      filmId: showing.film._id.toString(),
+      hallId: showing.hall._id.toString(),
       startsAt: showing.startsAt.toISOString(),
       price: showing.price,
       filmTitle: showing.film.title,
@@ -202,26 +289,46 @@ export class ShowingsService {
     };
   }
 
-  async getSeats(id: string) {
-    const showing = await this.findOne(id);
-    const hall = await this.hallsService.findOne(showing.hallId);
+  private validateObjectId(
+    value: string,
+    name: string,
+  ): void {
+    if (
+      typeof value !== 'string' ||
+      !/^[a-fA-F0-9]{24}$/.test(value)
+    ) {
+      throw new BadRequestException(
+        `Invalid ${name}: expected MongoDB ObjectId`,
+      );
+    }
+  }
 
-    const seats: {
-      row: number;
-      seat: number;
-      isBooked: boolean;
-    }[] = [];
-
-    for (let row = 1; row <= hall.rows; row++) {
-      for (let seat = 1; seat <= hall.seatsPerRow; seat++) {
-        seats.push({
-          row,
-          seat,
-          isBooked: false,
-        });
-      }
+  private parsePositiveInteger(
+    value: string | undefined,
+    defaultValue: number,
+    name: string,
+    max?: number,
+  ): number {
+    if (value === undefined) {
+      return defaultValue;
     }
 
-    return seats;
+    if (
+      typeof value !== 'string' ||
+      !/^[1-9]\d*$/.test(value)
+    ) {
+      throw new BadRequestException(`Invalid ${name}`);
+    }
+
+    const parsed = Number(value);
+
+    if (
+      !Number.isSafeInteger(parsed) ||
+      (max !== undefined && parsed > max)
+    ) {
+      throw new BadRequestException(`Invalid ${name}`);
+    }
+
+    return parsed;
   }
 }

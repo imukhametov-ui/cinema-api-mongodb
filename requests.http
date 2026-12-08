@@ -1,61 +1,284 @@
-
 @baseUrl = http://localhost:3000
-@missingId = 00000000-0000-4000-8000-000000000000
+@missingId = 000000000000000000000000
+@invalidId = invalid-id
+@runId = {{$timestamp}}
+@futureDate = {{$datetime iso8601 10 d}}
+@pastDate = {{$datetime iso8601 -1 d}}
+@filmId = {{createFilm.response.body.$.id}}
+@hallId = {{createHall.response.body.$.id}}
+@showingId = {{createShowing.response.body.$.id}}
+@bookingId = {{createBooking.response.body.$.id}}
+@freeFilmId = {{createFreeFilm.response.body.$.id}}
+@freeHallId = {{createFreeHall.response.body.$.id}}
 
-### 1. Health check
+# Run requests individually, top to bottom, using VS Code REST Client.
+# Named responses must exist before dependent requests are sent.
+# Successful showing creation leaves a fixture because no DELETE showing route exists.
+
+### 1. Root endpoint — HTTP 200
 GET {{baseUrl}}/
 
-### 2. Create film
+### 2. Create films — HTTP 201
 # @name createFilm
 POST {{baseUrl}}/films
 Content-Type: application/json
 
 {
-  "title": "Cinema API Test Film",
+  "title": "Cinema API Test Film {{runId}}",
   "durationMinutes": 120,
   "releaseYear": 2026
 }
 
-###
-
-@filmId = {{createFilm.response.body.$.id}}
-
-### 3. Get all films
+### 3. List films — HTTP 200
 GET {{baseUrl}}/films
 
-### 4. Get film by ID
+### 4. Get films — HTTP 200
 GET {{baseUrl}}/films/{{filmId}}
 
-### 5. Update film
+### 5. Missing title — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "durationMinutes": 120,
+  "releaseYear": 2026
+}
+
+### 6. Missing durationMinutes — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Cinema API Test Film {{runId}}",
+  "releaseYear": 2026
+}
+
+### 7. Missing releaseYear — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Cinema API Test Film {{runId}}",
+  "durationMinutes": 120
+}
+
+### 8. Invalid title — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": 123,
+  "durationMinutes": 120,
+  "releaseYear": 2026
+}
+
+### 9. Invalid durationMinutes — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Cinema API Test Film {{runId}}",
+  "durationMinutes": -1,
+  "releaseYear": 2026
+}
+
+### 10. Invalid durationMinutes — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Cinema API Test Film {{runId}}",
+  "durationMinutes": 1.5,
+  "releaseYear": 2026
+}
+
+### 11. Invalid releaseYear — HTTP 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Cinema API Test Film {{runId}}",
+  "durationMinutes": 120,
+  "releaseYear": "2026"
+}
+
+### 12. Invalid or missing films — HTTP 400
+GET {{baseUrl}}/films/{{invalidId}}
+
+### 13. Invalid or missing films — HTTP 404
+GET {{baseUrl}}/films/{{missingId}}
+
+### 14. Invalid or missing films — HTTP 400
+DELETE {{baseUrl}}/films/{{invalidId}}
+
+### 15. Invalid or missing films — HTTP 404
+DELETE {{baseUrl}}/films/{{missingId}}
+
+### 16. Update film — HTTP 200
 PATCH {{baseUrl}}/films/{{filmId}}
 Content-Type: application/json
 
 {
-  "title": "Cinema API Updated Film"
+  "title": "Updated test film"
 }
 
-### 6. Create hall
+### 17. Invalid update title — HTTP 400
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{
+  "title": 123
+}
+
+### 18. Invalid update title — HTTP 400
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{
+  "title": null
+}
+
+### 19. Invalid update durationMinutes — HTTP 400
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{
+  "durationMinutes": -10
+}
+
+### 20. Invalid or missing film — HTTP 400
+PATCH {{baseUrl}}/films/{{invalidId}}
+Content-Type: application/json
+
+{
+  "title": "Test"
+}
+
+### 21. Invalid or missing film — HTTP 404
+PATCH {{baseUrl}}/films/{{missingId}}
+Content-Type: application/json
+
+{
+  "title": "Test"
+}
+
+### 22. Create halls — HTTP 201
 # @name createHall
 POST {{baseUrl}}/halls
 Content-Type: application/json
 
 {
-  "name": "Cinema API Test Hall",
+  "name": "Cinema API Test Hall {{runId}}",
   "rows": 5,
   "seatsPerRow": 10
 }
 
-###
-
-@hallId = {{createHall.response.body.$.id}}
-
-### 7. Get all halls
+### 23. List halls — HTTP 200
 GET {{baseUrl}}/halls
 
-### 8. Get hall by ID
+### 24. Get halls — HTTP 200
 GET {{baseUrl}}/halls/{{hallId}}
 
-### 9. Create showing
+### 25. Missing name — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "rows": 5,
+  "seatsPerRow": 10
+}
+
+### 26. Missing rows — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "seatsPerRow": 10
+}
+
+### 27. Missing seatsPerRow — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "rows": 5
+}
+
+### 28. Invalid name — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": 123,
+  "rows": 5,
+  "seatsPerRow": 10
+}
+
+### 29. Invalid rows — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "rows": 0,
+  "seatsPerRow": 10
+}
+
+### 30. Invalid rows — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "rows": 1.5,
+  "seatsPerRow": 10
+}
+
+### 31. Invalid seatsPerRow — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "rows": 5,
+  "seatsPerRow": -1
+}
+
+### 32. Invalid seatsPerRow — HTTP 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Cinema API Test Hall {{runId}}",
+  "rows": 5,
+  "seatsPerRow": 1.5
+}
+
+### 33. Invalid or missing halls — HTTP 400
+GET {{baseUrl}}/halls/{{invalidId}}
+
+### 34. Invalid or missing halls — HTTP 404
+GET {{baseUrl}}/halls/{{missingId}}
+
+### 35. Invalid or missing halls — HTTP 400
+DELETE {{baseUrl}}/halls/{{invalidId}}
+
+### 36. Invalid or missing halls — HTTP 404
+DELETE {{baseUrl}}/halls/{{missingId}}
+
+### 37. Duplicate hall — HTTP 409
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "{{createHall.response.body.$.name}}",
+  "rows": 5,
+  "seatsPerRow": 10
+}
+
+### 38. Create showing — HTTP 201
 # @name createShowing
 POST {{baseUrl}}/showings
 Content-Type: application/json
@@ -63,107 +286,526 @@ Content-Type: application/json
 {
   "filmId": "{{filmId}}",
   "hallId": "{{hallId}}",
-  "startsAt": "2030-12-25T18:00:00.000Z",
+  "startsAt": "{{futureDate}}",
   "price": 25000
 }
 
-###
-
-@showingId = {{createShowing.response.body.$.id}}
-
-### 10. Get showings with pagination
-GET {{baseUrl}}/showings?page=1&limit=20&sort=asc
-
-### 11. Filter showings by film
-GET {{baseUrl}}/showings?filmId={{filmId}}
-
-### 12. Filter showings by date
-GET {{baseUrl}}/showings?date=2030-12-25
-
-### 13. Get showing by ID
-GET {{baseUrl}}/showings/{{showingId}}
-
-### 14. Get showing seats
-GET {{baseUrl}}/showings/{{showingId}}/seats
-
-### 15. Create booking
-# @name createBooking
-POST {{baseUrl}}/showings/{{showingId}}/bookings
+### 39. Missing filmId — HTTP 400
+POST {{baseUrl}}/showings
 Content-Type: application/json
 
 {
-  "seats": [
-    { "row": 2, "seat": 5 },
-    { "row": 2, "seat": 6 }
-  ]
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
 }
 
-###
+### 40. Missing hallId — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
 
-@bookingId = {{createBooking.response.body.$.id}}
+{
+  "filmId": "{{filmId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
+}
 
-### 16. Get bookings for showing
-GET {{baseUrl}}/showings/{{showingId}}/bookings
-
-### 17. Get all bookings
-GET {{baseUrl}}/bookings
-
-### 18. Error 400: invalid film UUID
-GET {{baseUrl}}/films/not-a-uuid
-
-### 19. Error 400: invalid pagination
-GET {{baseUrl}}/showings?page=0&limit=101
-
-### 20. Error 400: invalid showing price
+### 41. Missing startsAt — HTTP 400
 POST {{baseUrl}}/showings
 Content-Type: application/json
 
 {
   "filmId": "{{filmId}}",
   "hallId": "{{hallId}}",
-  "startsAt": "2030-12-25T18:00:00.000Z",
-  "price": -100
+  "price": 25000
 }
 
-### 21. Error 404: film not found
-GET {{baseUrl}}/films/{{missingId}}
+### 42. Missing price — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
 
-### 22. Error 404: hall not found
-GET {{baseUrl}}/halls/{{missingId}}
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}"
+}
 
-### 23. Error 404: showing not found
+### 43. Invalid filmId — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{invalidId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
+}
+
+### 44. Invalid hallId — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{invalidId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
+}
+
+### 45. Invalid filmId — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{missingId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
+}
+
+### 46. Invalid hallId — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{missingId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 25000
+}
+
+### 47. Invalid startsAt — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "invalid-date",
+  "price": 25000
+}
+
+### 48. Invalid startsAt — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{pastDate}}",
+  "price": 25000
+}
+
+### 49. Invalid price — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 0
+}
+
+### 50. Invalid price — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": -1
+}
+
+### 51. Invalid price — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": 1.5
+}
+
+### 52. Invalid price — HTTP 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{futureDate}}",
+  "price": "25000"
+}
+
+### 53. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings
+
+### 54. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings?page=1&limit=2&sort=asc
+
+### 55. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings?page=2&limit=2&sort=desc
+
+### 56. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings?filmId={{filmId}}
+
+### 57. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings?date={{$datetime "YYYY-MM-DD" 10 d}}
+
+### 58. List or filter showings — HTTP 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&page=1&limit=1&sort=desc
+
+### 59. Invalid query filmId={{invalidId}} — HTTP 400
+GET {{baseUrl}}/showings?filmId={{invalidId}}
+
+### 60. Invalid query date=2030-02-30 — HTTP 400
+GET {{baseUrl}}/showings?date=2030-02-30
+
+### 61. Invalid query date=invalid — HTTP 400
+GET {{baseUrl}}/showings?date=invalid
+
+### 62. Invalid query page=0 — HTTP 400
+GET {{baseUrl}}/showings?page=0
+
+### 63. Invalid query page=1.5 — HTTP 400
+GET {{baseUrl}}/showings?page=1.5
+
+### 64. Invalid query limit=0 — HTTP 400
+GET {{baseUrl}}/showings?limit=0
+
+### 65. Invalid query limit=101 — HTTP 400
+GET {{baseUrl}}/showings?limit=101
+
+### 66. Invalid query sort=invalid — HTTP 400
+GET {{baseUrl}}/showings?sort=invalid
+
+### 67. Get showing — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}
+
+### 68. Invalid or missing showing — HTTP 400
+GET {{baseUrl}}/showings/{{invalidId}}
+
+### 69. Invalid or missing showing — HTTP 404
 GET {{baseUrl}}/showings/{{missingId}}
 
-### 24. Error 409: seat already booked
+### 70. Get showing/seats — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 71. Invalid or missing showing/seats — HTTP 400
+GET {{baseUrl}}/showings/{{invalidId}}/seats
+
+### 72. Invalid or missing showing/seats — HTTP 404
+GET {{baseUrl}}/showings/{{missingId}}/seats
+
+### 73. Get showing/bookings — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### 74. Invalid or missing showing/bookings — HTTP 400
+GET {{baseUrl}}/showings/{{invalidId}}/bookings
+
+### 75. Invalid or missing showing/bookings — HTTP 404
+GET {{baseUrl}}/showings/{{missingId}}/bookings
+
+### 76. Film has showings — HTTP 409
+DELETE {{baseUrl}}/films/{{filmId}}
+
+### 77. Hall has showings — HTTP 409
+DELETE {{baseUrl}}/halls/{{hallId}}
+
+### 78. Create booking — HTTP 201
+# @name createBooking
 POST {{baseUrl}}/showings/{{showingId}}/bookings
 Content-Type: application/json
 
 {
   "seats": [
-    { "row": 2, "seat": 5 }
+    {
+      "row": 2,
+      "seat": 5
+    },
+    {
+      "row": 2,
+      "seat": 6
+    }
   ]
 }
 
-### 25. Error 409: film has showings
-DELETE {{baseUrl}}/films/{{filmId}}
+### 79. List bookings for showing — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
 
-### 26. Error 409: hall has showings
-DELETE {{baseUrl}}/halls/{{hallId}}
+### 80. List all bookings — HTTP 200
+GET {{baseUrl}}/bookings
 
-### 27. Cancel booking
+### 81. Verify booked seats — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 82. Empty seats — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": []
+}
+
+### 83. Missing seats — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{}
+
+### 84. Missing row — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "seat": 1
+    }
+  ]
+}
+
+### 85. Missing seat — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1
+    }
+  ]
+}
+
+### 86. Zero row — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 0,
+      "seat": 1
+    }
+  ]
+}
+
+### 87. Negative seat — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1,
+      "seat": -1
+    }
+  ]
+}
+
+### 88. Fractional row — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1.5,
+      "seat": 1
+    }
+  ]
+}
+
+### 89. Fractional seat — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1,
+      "seat": 1.5
+    }
+  ]
+}
+
+### 90. String row — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": "1",
+      "seat": 1
+    }
+  ]
+}
+
+### 91. Duplicate seats — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1,
+      "seat": 1
+    },
+    {
+      "row": 1,
+      "seat": 1
+    }
+  ]
+}
+
+### 92. Row out of bounds — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 6,
+      "seat": 1
+    }
+  ]
+}
+
+### 93. Seat out of bounds — HTTP 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 1,
+      "seat": 11
+    }
+  ]
+}
+
+### 94. Invalid or missing showing — HTTP 400
+POST {{baseUrl}}/showings/{{invalidId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 2,
+      "seat": 5
+    },
+    {
+      "row": 2,
+      "seat": 6
+    }
+  ]
+}
+
+### 95. Invalid or missing showing — HTTP 404
+POST {{baseUrl}}/showings/{{missingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 2,
+      "seat": 5
+    },
+    {
+      "row": 2,
+      "seat": 6
+    }
+  ]
+}
+
+### 96. Already booked — HTTP 409
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 2,
+      "seat": 5
+    }
+  ]
+}
+
+### 97. All-or-Nothing: occupied and free seat — HTTP 409
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    {
+      "row": 2,
+      "seat": 5
+    },
+    {
+      "row": 2,
+      "seat": 7
+    }
+  ]
+}
+
+### 98. Verify seat 7 remains free — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 99. Verify only one booking — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### 100. Cancel booking — HTTP 204
 DELETE {{baseUrl}}/bookings/{{bookingId}}
 
-### 28. Error 404: booking not found
+### 101. Verify released seats — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 102. Verify empty bookings — HTTP 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### 103. Cancel again — HTTP 404
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### 104. Invalid or missing booking — HTTP 400
+DELETE {{baseUrl}}/bookings/{{invalidId}}
+
+### 105. Invalid or missing booking — HTTP 404
 DELETE {{baseUrl}}/bookings/{{missingId}}
 
-### 29. Delete showing-free film
-# Run only after removing its dependent showings.
-# This API does not expose DELETE /showings/:id.
-# DELETE {{baseUrl}}/films/{{filmId}}
+### 106. Create independent film — HTTP 201
+# @name createFreeFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
 
-### 30. Delete showing-free hall
-# Run only after removing its dependent showings.
-# DELETE {{baseUrl}}/halls/{{hallId}}
+{
+  "title": "Independent film",
+  "durationMinutes": 120,
+  "releaseYear": 2026
+}
 
-### 31. Error 400: invalid booking UUID
-DELETE {{baseUrl}}/bookings/not-a-uuid
+### 107. Delete independent film — HTTP 204
+DELETE {{baseUrl}}/films/{{freeFilmId}}
+
+### 108. Verify film deleted — HTTP 404
+GET {{baseUrl}}/films/{{freeFilmId}}
+
+### 109. Create independent hall — HTTP 201
+# @name createFreeHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Independent hall {{runId}}",
+  "rows": 5,
+  "seatsPerRow": 10
+}
+
+### 110. Delete independent hall — HTTP 204
+DELETE {{baseUrl}}/halls/{{freeHallId}}
+
+### 111. Verify hall deleted — HTTP 404
+GET {{baseUrl}}/halls/{{freeHallId}}

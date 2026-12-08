@@ -1,17 +1,12 @@
-
 services:
-  postgres:
-    image: postgres:18
-    container_name: cinema-postgres
+  mongodb:
+    image: mongo:8.0
+    container_name: cinema-mongodb
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: cinema_user
-      POSTGRES_PASSWORD: cinema_password
-      POSTGRES_DB: cinema_db
     ports:
-      - "5433:5432"
+      - "127.0.0.1:27017:27017"
     volumes:
-      - cinema_postgres_data:/var/lib/postgresql
+      - cinema_mongodb_data:/data/db
 
 volumes:
-  cinema_postgres_data:
+  cinema_mongodb_data:

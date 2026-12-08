@@ -1,153 +1,186 @@
 
-import { AppDataSource } from './database/data-source';
-import { Film } from './films/entities/film.entity';
-import { Hall } from './halls/entities/hall.entity';
-import { Showing } from './showings/entities/showing.entity';
-import { Booking } from './bookings/entities/booking.entity';
-import { BookingSeat } from './bookings/entities/booking-seat.entity';
+import { NestFactory } from '@nestjs/core';
+import { getModelToken } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { AppModule } from './app.module';
+import { Film } from './films/schemas/film.schema';
+import { Hall } from './halls/schemas/hall.schema';
+import { Showing } from './showings/schemas/showing.schema';
+import { BookingsService } from './bookings/bookings.service';
 
 async function seed() {
-  await AppDataSource.initialize();
+  const app = await NestFactory.createApplicationContext(
+    AppModule,
+  );
 
   try {
-    await AppDataSource.transaction(async (manager) => {
-      const filmRepository = manager.getRepository(Film);
-      const hallRepository = manager.getRepository(Hall);
-      const showingRepository = manager.getRepository(Showing);
-      const bookingRepository = manager.getRepository(Booking);
-      const seatRepository = manager.getRepository(BookingSeat);
+    const filmModel = app.get<Model<Film>>(
+      getModelToken(Film.name),
+    );
 
-      const filmData = [
-        {
-          title: 'Interstellar',
-          durationMinutes: 169,
-          releaseYear: 2014,
-        },
-        {
-          title: 'Inception',
-          durationMinutes: 148,
-          releaseYear: 2010,
-        },
-      ];
+    const hallModel = app.get<Model<Hall>>(
+      getModelToken(Hall.name),
+    );
 
-      const films: Film[] = [];
+    const showingModel = app.get<Model<Showing>>(
+      getModelToken(Showing.name),
+    );
 
-      for (const data of filmData) {
-        let film = await filmRepository.findOne({
-          where: { title: data.title },
-        });
+    const bookingsService = app.get(BookingsService);
 
-        if (!film) {
-          film = await filmRepository.save(
-            filmRepository.create(data),
-          );
+    await Promise.all([
+      filmModel.init(),
+      hallModel.init(),
+      showingModel.init(),
+    ]);
+
+    // Films
+    const filmData = [
+      {
+        title: 'Interstellar',
+        durationMinutes: 169,
+        releaseYear: 2014,
+      },
+      {
+        title: 'Inception',
+        durationMinutes: 148,
+        releaseYear: 2010,
+      },
+    ];
+
+    const films = await Promise.all(
+      filmData.map((data) =>
+        filmModel.findOneAndUpdate(
+          { title: data.title },
+          { $setOnInsert: data },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            runValidators: true,
+          },
+        ).exec(),
+      ),
+    );
+
+    // Halls
+    const hallData = [
+      { name: 'Hall A', rows: 5, seatsPerRow: 10 },
+      { name: 'Hall B', rows: 8, seatsPerRow: 12 },
+    ];
+
+    const halls = await Promise.all(
+      hallData.map((data) =>
+        hallModel.findOneAndUpdate(
+          { name: data.name },
+          { $setOnInsert: data },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            runValidators: true,
+          },
+        ).exec(),
+      ),
+    );
+
+    // Showings
+    const showingData = [
+      {
+        film: films[0]._id,
+        hall: halls[0],
+        startsAt: new Date('2030-12-25T18:00:00Z'),
+        price: 25000,
+      },
+      {
+        film: films[1]._id,
+        hall: halls[1],
+        startsAt: new Date('2030-12-26T19:00:00Z'),
+        price: 22000,
+      },
+      {
+        film: films[0]._id,
+        hall: halls[1],
+        startsAt: new Date('2030-12-27T17:00:00Z'),
+        price: 24000,
+      },
+      {
+        film: films[1]._id,
+        hall: halls[0],
+        startsAt: new Date('2030-12-28T20:00:00Z'),
+        price: 26000,
+      },
+    ];
+
+    const showings = [];
+
+    for (const data of showingData) {
+      const seats = [];
+
+      for (let row = 1; row <= data.hall.rows; row++) {
+        for (
+          let seat = 1;
+          seat <= data.hall.seatsPerRow;
+          seat++
+        ) {
+          seats.push({
+            row,
+            seat,
+            bookingId: null,
+          });
         }
-
-        films.push(film);
       }
 
-      const hallData = [
-        { name: 'Hall A', rows: 5, seatsPerRow: 10 },
-        { name: 'Hall B', rows: 8, seatsPerRow: 12 },
-      ];
-
-      const halls: Hall[] = [];
-
-      for (const data of hallData) {
-        let hall = await hallRepository.findOne({
-          where: { name: data.name },
-        });
-
-        if (!hall) {
-          hall = await hallRepository.save(
-            hallRepository.create(data),
-          );
-        }
-
-        halls.push(hall);
-      }
-
-      const showingData = [
-        {
-          filmId: films[0].id,
-          hallId: halls[0].id,
-          startsAt: new Date('2026-12-25T18:00:00Z'),
-          price: 25000,
-        },
-        {
-          filmId: films[1].id,
-          hallId: halls[1].id,
-          startsAt: new Date('2026-12-26T19:00:00Z'),
-          price: 22000,
-        },
-        {
-          filmId: films[0].id,
-          hallId: halls[1].id,
-          startsAt: new Date('2026-12-27T17:00:00Z'),
-          price: 24000,
-        },
-        {
-          filmId: films[1].id,
-          hallId: halls[0].id,
-          startsAt: new Date('2026-12-28T20:00:00Z'),
-          price: 26000,
-        },
-      ];
-
-      const showings: Showing[] = [];
-
-      for (const data of showingData) {
-        let showing = await showingRepository.findOne({
-          where: {
-            filmId: data.filmId,
-            hallId: data.hallId,
+      const showing = await showingModel
+        .findOneAndUpdate(
+          {
+            film: data.film,
+            hall: data.hall._id,
             startsAt: data.startsAt,
           },
-        });
+          {
+            $setOnInsert: {
+              film: data.film,
+              hall: data.hall._id,
+              startsAt: data.startsAt,
+              price: data.price,
+              seats,
+              bookings: [],
+            },
+          },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            runValidators: true,
+          },
+        )
+        .exec();
 
-        if (!showing) {
-          showing = await showingRepository.save(
-            showingRepository.create(data),
-          );
-        }
+      showings.push(showing);
+    }
 
-        showings.push(showing);
-      }
+    // Initial booking
+    const showing = showings[3];
 
-      // Використовуємо останній сеанс, щоб не
-      // конфліктувати з раніше створеними бронюваннями.
-      const showing = showings[3];
+    const seat = showing.seats.find(
+      (item) => item.row === 1 && item.seat === 1,
+    );
 
-      const existingSeat = await seatRepository.findOne({
-        where: {
-          showingId: showing.id,
-          row: 1,
-          seat: 1,
+    if (seat && seat.bookingId === null) {
+      await bookingsService.create(
+        showing._id.toString(),
+        {
+          seats: [{ row: 1, seat: 1 }],
         },
-      });
+      );
+    }
 
-      if (!existingSeat) {
-        const booking = await bookingRepository.save(
-          bookingRepository.create({
-            showingId: showing.id,
-            totalPrice: showing.price,
-          }),
-        );
-
-        await seatRepository.save(
-          seatRepository.create({
-            bookingId: booking.id,
-            showingId: showing.id,
-            row: 1,
-            seat: 1,
-          }),
-        );
-      }
-
-      console.log('Seed completed successfully');
-    });
+    console.log('Seed completed successfully');
+    console.log('Films: 2');
+    console.log('Halls: 2');
+    console.log('Showings: 4');
+    console.log('Initial booking ensured');
   } finally {
-    await AppDataSource.destroy();
+    await app.close();
   }
 }
 

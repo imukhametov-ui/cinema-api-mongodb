@@ -1,10 +1,10 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getModelToken } from '@nestjs/mongoose';
 
 import { HallsService } from './halls.service';
-import { Hall } from './entities/hall.entity';
-import { Showing } from '../showings/entities/showing.entity';
+import { Hall } from './schemas/hall.schema';
+import { Showing } from '../showings/schemas/showing.schema';
 
 describe('HallsService', () => {
   let service: HallsService;
@@ -15,19 +15,18 @@ describe('HallsService', () => {
         providers: [
           HallsService,
           {
-            provide: getRepositoryToken(Hall),
+            provide: getModelToken(Hall.name),
             useValue: {
               create: jest.fn(),
-              save: jest.fn(),
               find: jest.fn(),
-              findOne: jest.fn(),
-              delete: jest.fn(),
+              findById: jest.fn(),
+              deleteOne: jest.fn(),
             },
           },
           {
-            provide: getRepositoryToken(Showing),
+            provide: getModelToken(Showing.name),
             useValue: {
-              count: jest.fn().mockResolvedValue(0),
+              exists: jest.fn(),
             },
           },
         ],

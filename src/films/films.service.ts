@@ -4,57 +4,77 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
-import { Film } from './entities/film.entity';
-import { Showing } from '../showings/entities/showing.entity';
+import { Film } from './schemas/film.schema';
+import { Showing } from '../showings/schemas/showing.schema';
 import { CreateFilmDto } from './dto/create-film.dto';
 import { UpdateFilmDto } from './dto/update-film.dto';
+import { FilmResponseDto } from './dto/film-response.dto';
 
 @Injectable()
 export class FilmsService {
   constructor(
-    @InjectRepository(Film)
-    private readonly filmsRepository: Repository<Film>,
+    @InjectModel(Film.name)
+    private readonly filmsModel: Model<Film>,
 
-    @InjectRepository(Showing)
-    private readonly showingsRepository: Repository<Showing>,
+    @InjectModel(Showing.name)
+    private readonly showingsModel: Model<Showing>,
   ) {}
 
-  async create(dto: CreateFilmDto): Promise<Film> {
-    const film = this.filmsRepository.create(dto);
-    return this.filmsRepository.save(film);
+  async create(dto: CreateFilmDto): Promise<FilmResponseDto> {
+    const film = await this.filmsModel.create(dto);
+
+    return FilmResponseDto.fromDocument(film);
   }
 
-  async findAll(): Promise<Film[]> {
-    return this.filmsRepository.find();
+  async findAll(): Promise<FilmResponseDto[]> {
+    const films = await this.filmsModel.find().exec();
+
+    return films.map((film) =>
+      FilmResponseDto.fromDocument(film),
+    );
   }
 
-  async findOne(id: string): Promise<Film> {
-    const film = await this.filmsRepository.findOneBy({ id });
+  async findOne(id: string): Promise<FilmResponseDto> {
+    const film = await this.filmsModel.findById(id).exec();
 
     if (!film) {
       throw new NotFoundException('Film not found');
     }
 
-    return film;
+    return FilmResponseDto.fromDocument(film);
   }
 
-  async update(id: string, dto: UpdateFilmDto): Promise<Film> {
-    const film = await this.findOne(id);
+  async update(
+    id: string,
+    dto: UpdateFilmDto,
+  ): Promise<FilmResponseDto> {
+    const film = await this.filmsModel
+      .findByIdAndUpdate(
+        id,
+        { $set: dto },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+        },
+      )
+      .exec();
 
-    Object.assign(film, dto);
+    if (!film) {
+      throw new NotFoundException('Film not found');
+    }
 
-    return this.filmsRepository.save(film);
+    return FilmResponseDto.fromDocument(film);
   }
 
   async remove(id: string): Promise<void> {
     await this.findOne(id);
 
-    const hasShowings = await this.showingsRepository.existsBy({
-      filmId: id,
-    });
+    const hasShowings = await this.showingsModel
+      .exists({ film: id })
+      .exec();
 
     if (hasShowings) {
       throw new ConflictException(
@@ -62,6 +82,12 @@ export class FilmsService {
       );
     }
 
-    await this.filmsRepository.delete(id);
+    const result = await this.filmsModel
+      .deleteOne({ _id: id })
+      .exec();
+
+    if (result.deletedCount === 0) {
+      throw new NotFoundException('Film not found');
+    }
   }
 }

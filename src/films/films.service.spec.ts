@@ -1,10 +1,10 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getModelToken } from '@nestjs/mongoose';
 
 import { FilmsService } from './films.service';
-import { Film } from './entities/film.entity';
-import { Showing } from '../showings/entities/showing.entity';
+import { Film } from './schemas/film.schema';
+import { Showing } from '../showings/schemas/showing.schema';
 
 describe('FilmsService', () => {
   let service: FilmsService;
@@ -15,20 +15,19 @@ describe('FilmsService', () => {
         providers: [
           FilmsService,
           {
-            provide: getRepositoryToken(Film),
+            provide: getModelToken(Film.name),
             useValue: {
               create: jest.fn(),
-              save: jest.fn(),
               find: jest.fn(),
-              findOne: jest.fn(),
-              update: jest.fn(),
-              delete: jest.fn(),
+              findById: jest.fn(),
+              findByIdAndUpdate: jest.fn(),
+              deleteOne: jest.fn(),
             },
           },
           {
-            provide: getRepositoryToken(Showing),
+            provide: getModelToken(Showing.name),
             useValue: {
-              count: jest.fn().mockResolvedValue(0),
+              exists: jest.fn(),
             },
           },
         ],
